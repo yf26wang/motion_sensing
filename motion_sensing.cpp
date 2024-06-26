@@ -6,7 +6,11 @@
 
 #define ANALYZE_INTERVAL 1
 
-double calculate_distance(cv::Mat &frame, cv::Rect &motion_rect);
+#define OBJECT_TRACKING_PERSISTANCE 60
+#define OBJECT_APPROACH_THRESHOLD 0.5
+
+double calculate_distance(cv::Rect &motion_rect);
+bool overlap(cv::Rect r1, cv::Rect r2);
 
 int main(int argc, char *argv[]) {
     std::string videos[] = {"Joe_1080_1920_30fps_BackCam.MOV",
@@ -44,7 +48,19 @@ int main(int argc, char *argv[]) {
     hog.setSVMDetector(hog.getDefaultPeopleDetector());
     cv::Ptr<cv::BackgroundSubtractor> motion_detector = cv::createBackgroundSubtractorMOG2(200, 100);
     cv::Ptr<cv::Tracker> tracker = cv::TrackerKCF::create();
+
+    typedef struct {
+        cv::Rect bounds;
+        unsigned int persistance = OBJECT_TRACKING_PERSISTANCE;
+        double recent_distance;
+        double initial_distance;
+        int time_active = 0;
+        bool approaching = false;
+    } Track_Obj;
+
+    std::unordered_map<int,Track_Obj> tracked_motions;
     int i = 0;
+    int id = 0;
 
     cv::Mat frame;
     cv::Mat gray_frame;
@@ -78,8 +94,9 @@ int main(int argc, char *argv[]) {
             // // switch to grayscale for better detection?
             cv::cvtColor(frame,gray_frame,cv::COLOR_RGB2GRAY);
 
-            int x1 = INT_MAX, y1 = INT_MAX, x2 = 0, y2 = 0;
             // combine rectangles
+            // TODO ignore rectangles to far from the mean
+            int x1 = INT_MAX, y1 = INT_MAX, x2 = 0, y2 = 0;
             for(cv::Rect location : locations){
                 // cv::rectangle(frame,location,CV_RGB(255,0,0));
                 if(location.x < x1) {
@@ -106,7 +123,47 @@ int main(int argc, char *argv[]) {
 
                 motion_detected = true;
                 motion_rect = cv::Rect(x1,y1,x2-x1,y2-y1);
-                tracker->init(frame,motion_rect);
+                bool tracked = false;
+
+                // go through tracked motions to see which is overlapping
+                for(auto it = tracked_motions.begin(); it != tracked_motions.end();) {
+                    if(overlap(it->second.bounds,motion_rect)) {
+                        it->second.bounds = motion_rect;
+                        it->second.persistance = OBJECT_TRACKING_PERSISTANCE;
+                        it->second.recent_distance = calculate_distance(motion_rect);
+                        // determine its approaching if its a lot less than initial distance detected, or if distance is too close
+                        // TODO use mean approach to reduce noise
+                        if(it->second.initial_distance - it->second.recent_distance > OBJECT_APPROACH_THRESHOLD || it->second.recent_distance < 0.5) {
+                            // std::cout << "current " << it->second.recent_distance << std::endl;
+                            // std::cout << "initial: " << it->second.initial_distance << std::endl;
+                            // std::cout << "difference: " << it->second.initial_distance - it->second.recent_distance << std::endl;
+                            it->second.approaching = true;
+                        }
+                        tracked = true;
+                    }
+                    else {
+                        it->second.persistance--;
+                    }
+
+                    // erase element if its not detected for too long
+                    if(it->second.persistance == 0) {
+                        it = tracked_motions.erase(it);
+                    }
+                    else {
+                        ++it;
+                    }
+                }
+
+                // if none is found, give it new id
+                if(tracked == false) {
+                    Track_Obj obj;
+                    obj.bounds = motion_rect;
+                    double distance = calculate_distance(motion_rect);
+                    obj.recent_distance = distance;
+                    obj.initial_distance = distance;
+                    tracked_motions[id] = obj;
+                    ++id;
+                }
                 // std::cout << x1 << " " << y1 << " " << x2 << " " << y2 << std::endl;
                 // // detect person
                 // sub_frame = cv::Mat(gray_frame,motion_rect);
@@ -126,10 +183,12 @@ int main(int argc, char *argv[]) {
         }
         
         // show most recent rectangle if motion detected
-        if(motion_detected) {
-            cv::rectangle(frame,motion_rect,CV_RGB(255,255,0));
-            double depth = calculate_distance(frame,motion_rect);
-            cv::putText(frame,"dist: " + std::to_string(depth),cv::Point(motion_rect.x,motion_rect.y),cv::FONT_HERSHEY_DUPLEX,1,(255,0,0),2);
+        for(auto &tracked_motion : tracked_motions) {
+            cv::Rect &r = tracked_motion.second.bounds;
+            cv::rectangle(frame,r,CV_RGB(255,255,0));
+            double distance = tracked_motion.second.recent_distance;
+            cv::putText(frame,"id:" + std::to_string(tracked_motion.first) + "  dist: " + std::to_string(distance),cv::Point(r.x,r.y),cv::FONT_HERSHEY_DUPLEX,1,(255,0,0),2);
+            cv::putText(frame,"approach:" + std::to_string(tracked_motion.second.approaching),cv::Point(r.x,r.y+r.height),cv::FONT_HERSHEY_DUPLEX,1,(0,0,255),2);
         }
         
         // show frame on window
@@ -145,7 +204,7 @@ int main(int argc, char *argv[]) {
     }
 }
 
-double calculate_distance(cv::Mat &frame, cv::Rect &motion_rect) {
+double calculate_distance(cv::Rect &motion_rect) {
     // computed depth and across for door at bottom right pixel
     double door_d = 1.59087;
     double door_c = 1.18961;
@@ -179,4 +238,15 @@ double calculate_distance(cv::Mat &frame, cv::Rect &motion_rect) {
     // euclidean distance
     double distance = sqrt((c-door_c)*(c-door_c) + (d-door_d)*(d-door_d));
     return distance;
+}
+
+bool overlap(cv::Rect r1, cv::Rect r2) {
+    int threshold = 0.3; // how much overlap needed to be considered the same object
+    int x_overlap = std::min(r1.x + r1.width,r2.x + r2.width) - std::max(r1.x,r2.x);
+    int y_overlap = std::min(r1.y + r1.height,r2.y + r2.height) - std::max(r1.y,r2.y);
+    // std::cout << "overlaps " << x_overlap << " " << y_overlap << std::endl;
+    if(x_overlap > 0 && y_overlap > 0) {
+        return ((double)(x_overlap*y_overlap)/r1.area()) > threshold;
+    }
+    return false;
 }
