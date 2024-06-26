@@ -1,9 +1,12 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/videoio.hpp>
+#include <opencv2/tracking.hpp>
 #include <iostream>
+#include <cmath>
 
-#define ANALYZE_INTERVAL 5
+#define ANALYZE_INTERVAL 1
 
+double calculate_distance(cv::Mat &frame, cv::Rect &motion_rect);
 
 int main(int argc, char *argv[]) {
     std::string videos[] = {"Joe_1080_1920_30fps_BackCam.MOV",
@@ -39,7 +42,8 @@ int main(int argc, char *argv[]) {
     cv::HOGDescriptor hog;
     // hog.winSize = cv::Size(48, 96);
     hog.setSVMDetector(hog.getDefaultPeopleDetector());
-    cv::Ptr<cv::BackgroundSubtractor> motion_detector = cv::createBackgroundSubtractorMOG2(200, 60);
+    cv::Ptr<cv::BackgroundSubtractor> motion_detector = cv::createBackgroundSubtractorMOG2(200, 100);
+    cv::Ptr<cv::Tracker> tracker = cv::TrackerKCF::create();
     int i = 0;
 
     cv::Mat frame;
@@ -50,7 +54,6 @@ int main(int argc, char *argv[]) {
     bool motion_detected = false;
     while(true) {
         
-
         // read
         if(!cap.read(frame)) {
             std:: cout << "end of video" << std::endl;
@@ -103,6 +106,7 @@ int main(int argc, char *argv[]) {
 
                 motion_detected = true;
                 motion_rect = cv::Rect(x1,y1,x2-x1,y2-y1);
+                tracker->init(frame,motion_rect);
                 // std::cout << x1 << " " << y1 << " " << x2 << " " << y2 << std::endl;
                 // // detect person
                 // sub_frame = cv::Mat(gray_frame,motion_rect);
@@ -124,8 +128,9 @@ int main(int argc, char *argv[]) {
         // show most recent rectangle if motion detected
         if(motion_detected) {
             cv::rectangle(frame,motion_rect,CV_RGB(255,255,0));
+            double depth = calculate_distance(frame,motion_rect);
+            cv::putText(frame,"dist: " + std::to_string(depth),cv::Point(motion_rect.x,motion_rect.y),cv::FONT_HERSHEY_DUPLEX,1,(255,0,0),2);
         }
-        
         
         // show frame on window
         imshow(window, frame);
@@ -138,4 +143,40 @@ int main(int argc, char *argv[]) {
 
         ++i;
     }
+}
+
+double calculate_distance(cv::Mat &frame, cv::Rect &motion_rect) {
+    // computed depth and across for door at bottom right pixel
+    double door_d = 1.59087;
+    double door_c = 1.18961;
+
+    double beta = (90 - 15)*(M_PI/180);
+    double h = 2; //meters
+    double hfov = 41*(M_PI/180);
+    double vfov = 73*(M_PI/180);
+
+    int res_h = 1920;
+    int res_w = 1080;
+
+    // double x = 1080;
+    // int b_y = 0;
+    double x = motion_rect.x + (motion_rect.width)/2;
+    int b_y = res_h - motion_rect.y - motion_rect.height;
+    
+    // depth
+    double angle = beta - vfov/2 + ((double)b_y/res_h*vfov);
+    // std::cout << "angle to calc: " << angle << std::endl;
+    double d = h*tan(angle);
+
+    // across
+    double theta = x/res_w*hfov;
+    double phi = hfov/2 - theta;
+
+    double v = d*tan(hfov/2);
+    double z = d*tan(phi);
+    double c = v - z;
+    
+    // euclidean distance
+    double distance = sqrt((c-door_c)*(c-door_c) + (d-door_d)*(d-door_d));
+    return distance;
 }
