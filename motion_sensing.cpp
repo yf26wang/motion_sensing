@@ -7,7 +7,7 @@
 #define ANALYZE_INTERVAL 1
 
 #define OBJECT_TRACKING_PERSISTANCE 60
-#define OBJECT_APPROACH_THRESHOLD 0.5
+#define OBJECT_APPROACH_THRESHOLD 2
 
 double calculate_distance(cv::Rect &motion_rect);
 bool overlap(cv::Rect r1, cv::Rect r2);
@@ -113,6 +113,17 @@ int main(int argc, char *argv[]) {
                 }
             }
 
+            for(auto it = tracked_motions.begin(); it != tracked_motions.end();){
+                it->second.persistance--;
+                // erase element if its not detected for too long
+                if(it->second.persistance == 0) {
+                    it = tracked_motions.erase(it);
+                }
+                else {
+                    ++it;
+                }
+            }
+
             // generate combined rectangle
             if(locations.size() > 0) {
                 int padding = 50;
@@ -126,7 +137,7 @@ int main(int argc, char *argv[]) {
                 bool tracked = false;
 
                 // go through tracked motions to see which is overlapping
-                for(auto it = tracked_motions.begin(); it != tracked_motions.end();) {
+                for(auto it = tracked_motions.begin(); it != tracked_motions.end();++it) {
                     if(overlap(it->second.bounds,motion_rect)) {
                         it->second.bounds = motion_rect;
                         it->second.persistance = OBJECT_TRACKING_PERSISTANCE;
@@ -140,17 +151,6 @@ int main(int argc, char *argv[]) {
                             it->second.approaching = true;
                         }
                         tracked = true;
-                    }
-                    else {
-                        it->second.persistance--;
-                    }
-
-                    // erase element if its not detected for too long
-                    if(it->second.persistance == 0) {
-                        it = tracked_motions.erase(it);
-                    }
-                    else {
-                        ++it;
                     }
                 }
 
@@ -195,7 +195,7 @@ int main(int argc, char *argv[]) {
         imshow(window, frame);
 
         // wait for 10ms for esc key, otherwise process next frame
-        if(cv::waitKey(1) == 27) { // 27 is esc? esc to exit
+        if(cv::waitKey(10) == 27) { // 27 is esc? esc to exit
             std::cout << "exiting" << std::endl;
             break;
         }
