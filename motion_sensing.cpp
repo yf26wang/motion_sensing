@@ -43,10 +43,10 @@ int main(int argc, char *argv[]) {
     std:: cout << "starting" << std::endl;
 
     // set up default person detection algorithm
-    cv::HOGDescriptor hog;
+    // cv::HOGDescriptor hog;
     // hog.winSize = cv::Size(48, 96);
-    hog.setSVMDetector(hog.getDefaultPeopleDetector());
-    cv::Ptr<cv::BackgroundSubtractor> motion_detector = cv::createBackgroundSubtractorMOG2(200, 100);
+    // hog.setSVMDetector(hog.getDefaultPeopleDetector());
+    cv::Ptr<cv::BackgroundSubtractor> motion_detector = cv::createBackgroundSubtractorMOG2(100, 100);
     cv::Ptr<cv::Tracker> tracker = cv::TrackerKCF::create();
 
     typedef struct {
@@ -63,9 +63,9 @@ int main(int argc, char *argv[]) {
     int id = 0;
 
     cv::Mat frame;
-    cv::Mat gray_frame;
+    // cv::Mat gray_frame;
     cv::Mat mask;
-    cv::Mat sub_frame;
+    // cv::Mat sub_frame;
     cv::Rect motion_rect;
     bool motion_detected = false;
     while(true) {
@@ -92,7 +92,7 @@ int main(int argc, char *argv[]) {
                 }
             }
             // // switch to grayscale for better detection?
-            cv::cvtColor(frame,gray_frame,cv::COLOR_RGB2GRAY);
+            // cv::cvtColor(frame,gray_frame,cv::COLOR_RGB2GRAY);
 
             // combine rectangles
             // TODO ignore rectangles to far from the mean
@@ -201,6 +201,8 @@ int main(int argc, char *argv[]) {
         }
 
         ++i;
+
+        frame.release();
     }
 }
 
