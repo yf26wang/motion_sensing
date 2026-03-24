@@ -1,4 +1,11 @@
-temp compile cmd:
+# FYDP - Motion Detection Algorithm
+This is a motion detection alogrithm based on pixel based background subtraction. It is to be later accelerated using an FPGA when running in the embedded environment of the camera.
+
+## Dependencies
+- OpenCV
+
+## Building
+```bash
 g++ -o motion_sense motion_sensing.cpp
  -I/usr/include/opencv4 -lopencv_stitching -lopencv_alphamat -lopencv_aruco -lopencv_barcode
  -lopencv_bgsegm -lopencv_bioinspired -lopencv_ccalib -lopencv_dnn_objdetect -lopencv_dnn_su
@@ -11,3 +18,7 @@ _text -lopencv_plot -lopencv_ml -lopencv_videostab -lopencv_videoio -lopencv_viz
 chat_qrcode -lopencv_ximgproc -lopencv_video -lopencv_xobjdetect -lopencv_objdetect -lopencv
 _calib3d -lopencv_imgcodecs -lopencv_features2d -lopencv_dnn -lopencv_flann -lopencv_xphoto 
 -lopencv_photo -lopencv_imgproc -lopencv_core
+```
+
+## Running
+./motion_sense
