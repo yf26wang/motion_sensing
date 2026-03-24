@@ -1,8 +1,10 @@
 # FYDP - Motion Detection Algorithm
-This is a motion detection alogrithm based on pixel based background subtraction. It is to be later accelerated using an FPGA when running in the embedded environment of the camera.
+
+## Overview
+This is a motion detection alogrithm based on pixel based background subtraction. It is to be later accelerated using an FPGA when running in the embedded environment of the camera. The algorithm captures foreground objects by using the BackgroundSubtractorMog2 which uses the GMM algorithm. It then detects and tracks if the foreground objects are moving towards to camera or not by approximating the distance from the object to the stationary camera using trignometric calculations.
 
 ## Dependencies
-- OpenCV
+- OpenCV 4.5
 
 ## Building
 ```bash
